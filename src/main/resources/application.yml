@@ -1,0 +1,60 @@
+spring:
+  application:
+    name: endpoint-security-pipeline
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/endpoint_security
+    username: postgres
+    password: postgres
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+    open-in-view: false
+
+  data:
+    mongodb:
+      uri: mongodb://localhost:27017/endpoint_security
+
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    default-property-inclusion: non_null
+
+server:
+  port: 8080
+
+# Application-specific configuration
+app:
+  generator:
+    endpoint-count: 5
+    events-per-batch: 10
+    batch-interval-ms: 2000
+    alert-percentage: 3
+  pipeline:
+    denylist:
+      - system_idle_process
+      - svchost.exe
+    output-file: data/events.jsonl
+  security:
+    jwt:
+      secret: endpointsecurity-jwt-secret-key-for-hmac-sha256-algorithm-min-256-bits
+      expiration-ms: 3600000
+
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics

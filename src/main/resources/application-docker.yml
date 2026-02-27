@@ -1,0 +1,13 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://postgres:5432/endpoint_security
+    username: postgres
+    password: postgres
+    hikari:
+      connection-timeout: 30000
+      initialization-fail-timeout: 60000
+      maximum-pool-size: 10
+
+  data:
+    mongodb:
+      uri: mongodb://mongodb:27017/endpoint_security
