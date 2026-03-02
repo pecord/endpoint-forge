@@ -5,13 +5,14 @@ import com.endpointsecurity.pipeline.api.dto.response.AlertResponse;
 import com.endpointsecurity.pipeline.api.mapper.AlertMapper;
 import com.endpointsecurity.pipeline.persistence.mongo.document.AlertEventDocument;
 import com.endpointsecurity.pipeline.persistence.mongo.repository.AlertEventRepository;
+import java.util.List;
+import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
-
 @Service
+@Profile({"api", "default"})
 public class AlertService {
 
     private final AlertEventRepository alertRepository;
@@ -22,24 +23,22 @@ public class AlertService {
         this.alertMapper = alertMapper;
     }
 
-    public AlertListResponse getAlerts(String endpointId, Integer minScore) {
-        PageRequest pageRequest = PageRequest.of(0, 100, Sort.by(Sort.Direction.DESC, "timestamp"));
+    public AlertListResponse getAlerts(String endpointId, Integer minScore, int limit, int page) {
+        PageRequest pageRequest = PageRequest.of(page, limit, Sort.by(Sort.Direction.DESC, "timestamp"));
 
         List<AlertEventDocument> docs;
 
         if (endpointId != null && minScore != null) {
-            docs = alertRepository.findByEndpointIdAndAlertScoreGreaterThanEqual(
-                    endpointId, minScore, pageRequest);
+            docs = alertRepository.findByEndpointIdAndAlertScoreGreaterThanEqual(endpointId, minScore, pageRequest);
         } else if (endpointId != null) {
             docs = alertRepository.findByEndpointId(endpointId, pageRequest);
         } else if (minScore != null) {
             docs = alertRepository.findByAlertScoreGreaterThanEqual(minScore, pageRequest);
         } else {
-            // No params: return 10 most recent
-            docs = alertRepository.findByOrderByTimestampDesc(PageRequest.of(0, 10));
+            docs = alertRepository.findByOrderByTimestampDesc(pageRequest);
         }
 
         List<AlertResponse> alerts = docs.stream().map(alertMapper::toResponse).toList();
-        return new AlertListResponse(alerts, alerts.size());
+        return new AlertListResponse(alerts, alerts.size(), limit, page);
     }
 }

@@ -1,28 +1,30 @@
 spring:
   application:
     name: endpoint-security-pipeline
+  threads:
+    virtual:
+      enabled: true
 
   datasource:
     url: jdbc:postgresql://localhost:5432/endpoint_security
-    username: postgres
-    password: postgres
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
     driver-class-name: org.postgresql.Driver
 
   jpa:
     hibernate:
       ddl-auto: update
-    properties:
-      hibernate:
-        dialect: org.hibernate.dialect.PostgreSQLDialect
     open-in-view: false
 
+  mongodb:
+    uri: mongodb://localhost:27017/endpoint_security
+
   data:
-    mongodb:
-      uri: mongodb://localhost:27017/endpoint_security
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
 
   jackson:
-    serialization:
-      write-dates-as-timestamps: false
     default-property-inclusion: non_null
 
 server:
@@ -35,15 +37,31 @@ app:
     events-per-batch: 10
     batch-interval-ms: 2000
     alert-percentage: 3
+    instance-id: ${APP_GENERATOR_INSTANCE_ID:}
+  ingestion:
+    max-batch-size: 500
+    pg-writer-pool-size: 2
+    mongo-writer-pool-size: 2
   pipeline:
+    output-format: ${APP_PIPELINE_OUTPUT_FORMAT:jsonl}
     denylist:
       - system_idle_process
       - svchost.exe
     output-file: data/events.jsonl
+    dead-letter-file: data/dead-letter.jsonl
+    buffer:
+      size: 500
+      flush-interval-ms: 250
+      max-bytes: 4194304
   security:
     jwt:
-      secret: endpointsecurity-jwt-secret-key-for-hmac-sha256-algorithm-min-256-bits
+      secret: ${JWT_SECRET:endpointsecurity-jwt-secret-key-for-hmac-sha256-algorithm-min-256-bits}
       expiration-ms: 3600000
+    users:
+      admin:
+        password: ${ADMIN_PASSWORD:admin123}
+      analyst:
+        password: ${ANALYST_PASSWORD:analyst123}
 
 springdoc:
   api-docs:
@@ -57,4 +75,24 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health
+  endpoint:
+    health:
+      show-details: when-authorized
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+        ingestion.db.write.duration: true
+        pipeline.processing.duration: true
+        pipeline.e2e.latency: true
+      percentiles:
+        pipeline.e2e.latency: 0.5,0.95,0.99
+        ingestion.db.write.duration: 0.5,0.95,0.99
+      slo:
+        pipeline.e2e.latency: 50ms,100ms,500ms
+        ingestion.db.write.duration: 10ms,50ms,100ms

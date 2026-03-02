@@ -7,5 +7,4 @@ import org.springframework.data.mongodb.repository.config.EnableMongoRepositorie
 @Configuration
 @EnableMongoRepositories(basePackages = "com.endpointsecurity.pipeline.persistence.mongo.repository")
 @EnableMongoAuditing
-public class MongoConfig {
-}
+public class MongoConfig {}

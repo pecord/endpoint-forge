@@ -1,14 +1,13 @@
 package com.endpointsecurity.pipeline.pipeline.stage;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.endpointsecurity.pipeline.domain.model.EventType;
 import com.endpointsecurity.pipeline.domain.model.SecurityEvent;
-import org.junit.jupiter.api.Test;
-
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
-
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
 class TimestampNormalizationStageTest {
 

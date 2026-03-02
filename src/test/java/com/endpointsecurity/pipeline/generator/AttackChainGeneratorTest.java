@@ -1,9 +1,9 @@
 package com.endpointsecurity.pipeline.generator;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import com.endpointsecurity.pipeline.domain.model.AttackChain;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class AttackChainGeneratorTest {
 
@@ -43,8 +43,7 @@ class AttackChainGeneratorTest {
         // Run multiple times to hit different templates
         for (int i = 0; i < 20; i++) {
             AttackChain chain = generator.generateChain();
-            assertEquals(4, chain.stages().size(),
-                    "Chain '" + chain.name() + "' should have 4 stages");
+            assertEquals(4, chain.stages().size(), "Chain '" + chain.name() + "' should have 4 stages");
         }
     }
 }

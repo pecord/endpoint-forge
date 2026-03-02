@@ -2,19 +2,20 @@ package com.endpointsecurity.pipeline.generator;
 
 import com.endpointsecurity.pipeline.config.GeneratorProperties;
 import com.endpointsecurity.pipeline.domain.model.SecurityEvent;
-import com.endpointsecurity.pipeline.ingestion.DataIngestionService;
-import com.endpointsecurity.pipeline.pipeline.EventPipeline;
-import com.endpointsecurity.pipeline.pipeline.output.JsonlFileWriter;
-import com.endpointsecurity.pipeline.service.EventStreamService;
+import io.micrometer.core.instrument.DistributionSummary;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PostConstruct;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.util.*;
-
 @Component
+@Profile({"ingest", "default"})
 public class EventGenerator {
 
     private static final Logger log = LoggerFactory.getLogger(EventGenerator.class);
@@ -23,65 +24,68 @@ public class EventGenerator {
     private final ProcessNameProvider processNameProvider;
     private final AlertScoreCalculator alertScoreCalculator;
     private final AttackChainGenerator attackChainGenerator;
-    private final EventPipeline pipeline;
-    private final JsonlFileWriter jsonlFileWriter;
-    private final DataIngestionService ingestionService;
-    private final EventStreamService eventStreamService;
+    private final EventDispatcher dispatcher;
+
+    private final DistributionSummary batchSizeSummary;
 
     private final List<EndpointSimulator> simulators = new ArrayList<>();
 
-    public EventGenerator(GeneratorProperties properties,
-                          ProcessNameProvider processNameProvider,
-                          AlertScoreCalculator alertScoreCalculator,
-                          AttackChainGenerator attackChainGenerator,
-                          EventPipeline pipeline,
-                          JsonlFileWriter jsonlFileWriter,
-                          DataIngestionService ingestionService,
-                          EventStreamService eventStreamService) {
+    public EventGenerator(
+            GeneratorProperties properties,
+            ProcessNameProvider processNameProvider,
+            AlertScoreCalculator alertScoreCalculator,
+            AttackChainGenerator attackChainGenerator,
+            EventDispatcher dispatcher,
+            MeterRegistry meterRegistry) {
         this.properties = properties;
         this.processNameProvider = processNameProvider;
         this.alertScoreCalculator = alertScoreCalculator;
         this.attackChainGenerator = attackChainGenerator;
-        this.pipeline = pipeline;
-        this.jsonlFileWriter = jsonlFileWriter;
-        this.ingestionService = ingestionService;
-        this.eventStreamService = eventStreamService;
+        this.dispatcher = dispatcher;
+        this.batchSizeSummary = meterRegistry.summary("pipeline.batch.size");
     }
 
     @PostConstruct
     public void init() {
+        String effectiveId = resolveInstanceId();
         for (int i = 0; i < properties.getEndpointCount(); i++) {
-            String endpointId = UUID.randomUUID().toString();
+            String endpointId = effectiveId + "-endpoint-" + i;
             simulators.add(new EndpointSimulator(
-                    endpointId, processNameProvider, alertScoreCalculator, attackChainGenerator));
+                    endpointId,
+                    processNameProvider,
+                    alertScoreCalculator,
+                    attackChainGenerator,
+                    properties.getAlertPercentage()));
         }
-        log.info("Initialized {} endpoint simulators", simulators.size());
+        log.info("Initialized {} endpoint simulators with instance '{}'", simulators.size(), effectiveId);
+    }
+
+    private String resolveInstanceId() {
+        String configured = properties.getInstanceId();
+        if (configured != null && !configured.isBlank()) {
+            return configured;
+        }
+        try {
+            return java.net.InetAddress.getLocalHost().getHostName();
+        } catch (java.net.UnknownHostException _) {
+            return UUID.randomUUID().toString().substring(0, 8);
+        }
     }
 
     @Scheduled(fixedDelayString = "${app.generator.batch-interval-ms:2000}")
     public void generateBatch() {
         int eventsPerEndpoint = Math.max(1, properties.getEventsPerBatch() / simulators.size());
-        int processed = 0;
-        int filtered = 0;
+        List<SecurityEvent> rawEvents = new ArrayList<>();
 
         for (EndpointSimulator simulator : simulators) {
             for (int i = 0; i < eventsPerEndpoint; i++) {
-                SecurityEvent rawEvent = simulator.generateEvent();
-                Optional<SecurityEvent> result = pipeline.process(rawEvent);
-
-                if (result.isPresent()) {
-                    SecurityEvent event = result.get();
-                    jsonlFileWriter.write(event);
-                    ingestionService.ingest(event);
-                    eventStreamService.broadcast(event);
-                    processed++;
-                } else {
-                    filtered++;
-                }
+                rawEvents.add(simulator.generateEvent());
             }
         }
 
-        log.debug("Generated batch: {} processed, {} filtered", processed, filtered);
+        EventDispatcher.DispatchResult result = dispatcher.dispatch(rawEvents);
+        batchSizeSummary.record(result.processed());
+        log.debug("Generated batch: {} processed, {} filtered", result.processed(), result.filtered());
     }
 
     public List<String> getEndpointIds() {

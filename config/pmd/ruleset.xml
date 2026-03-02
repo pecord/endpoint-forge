@@ -1,0 +1,101 @@
+<?xml version="1.0"?>
+<ruleset name="Endpoint Security Pipeline"
+         xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
+
+    <description>Custom PMD rules for endpoint security pipeline project</description>
+
+    <!-- Best Practices -->
+    <rule ref="category/java/bestpractices.xml">
+        <!-- SLF4J parameterized logging handles this -->
+        <exclude name="GuardLogStatement"/>
+        <!-- Spring MockMvc uses .andExpect() not assert() -->
+        <exclude name="UnitTestShouldIncludeAssert"/>
+        <!-- Multiple asserts per test is fine for integration tests -->
+        <exclude name="UnitTestContainsTooManyAsserts"/>
+        <!-- Assert messages are noise with descriptive method names -->
+        <exclude name="UnitTestAssertionsShouldIncludeMessage"/>
+    </rule>
+
+    <!-- Code Style -->
+    <rule ref="category/java/codestyle.xml">
+        <!-- Spring @Configuration classes don't need explicit constructors -->
+        <exclude name="AtLeastOneConstructor"/>
+        <!-- final on every parameter is noise in modern Java -->
+        <exclude name="MethodArgumentCouldBeFinal"/>
+        <!-- Test DSLs (MockMvc, Mockito, Hamcrest) need many static imports -->
+        <exclude name="TooManyStaticImports"/>
+        <!-- super() is implicit in Java -->
+        <exclude name="CallSuperInConstructor"/>
+        <!-- Package-private access is intentional -->
+        <exclude name="CommentDefaultAccessModifier"/>
+        <!-- Confusing ternary rule is too strict for if(!x) else patterns -->
+        <exclude name="ConfusingTernary"/>
+        <!-- SLF4J convention: private static final Logger log -->
+        <exclude name="FieldNamingConventions"/>
+        <!-- Builder method isAlert(boolean) is idiomatic -->
+        <exclude name="LinguisticNaming"/>
+        <!-- final on every local var is noise -->
+        <exclude name="LocalVariableCouldBeFinal"/>
+        <!-- Descriptive names like authenticationManager are good -->
+        <exclude name="LongVariable"/>
+        <!-- Early returns are clearer -->
+        <exclude name="OnlyOneReturn"/>
+        <!-- ex for exceptions, id for identifiers are fine -->
+        <exclude name="ShortVariable"/>
+        <!-- Java 10+ var is fine -->
+        <exclude name="UseExplicitTypes"/>
+    </rule>
+
+    <!-- Design -->
+    <rule ref="category/java/design.xml">
+        <!-- Spring Security declares unchecked exceptions in interface -->
+        <exclude name="AvoidUncheckedExceptionsInSignatures"/>
+        <!-- Threshold too low for some methods -->
+        <exclude name="CognitiveComplexity"/>
+        <!-- DTOs and records are data classes by design -->
+        <exclude name="DataClass"/>
+        <!-- JPA entity fields use reflection, so "immutable" detection is a false positive -->
+        <exclude name="ImmutableField"/>
+        <!-- Demeter rule is too strict for fluent APIs and builders -->
+        <exclude name="LawOfDemeter"/>
+        <!-- Spring Security requires 'throws Exception' on configure methods -->
+        <exclude name="SignatureDeclareThrowsException"/>
+        <!-- Builder pattern classes naturally have many methods -->
+        <exclude name="TooManyMethods"/>
+        <!-- Service methods with multiple String args are common -->
+        <exclude name="UseObjectForClearerAPI"/>
+        <!-- Spring Boot main class looks like utility class but isn't -->
+        <exclude name="UseUtilityClass"/>
+    </rule>
+
+    <!-- Error Prone -->
+    <rule ref="category/java/errorprone.xml">
+        <!-- while ((line = reader.readLine()) != null) is standard pattern -->
+        <exclude name="AssignmentInOperand"/>
+        <!-- Catching Exception is sometimes required (e.g., CommandLineRunner, top-level handlers) -->
+        <exclude name="AvoidCatchingGenericException"/>
+        <!-- Enum fields are fine without prefix -->
+        <exclude name="AvoidFieldNameMatchingMethodName"/>
+        <!-- Test files and enums have legitimate duplicate literals -->
+        <exclude name="AvoidDuplicateLiterals"/>
+        <!-- MissingSerialVersionUID: runtime exceptions rarely need this -->
+        <exclude name="MissingSerialVersionUID"/>
+        <!-- Clearing state references is valid -->
+        <exclude name="NullAssignment"/>
+    </rule>
+
+
+    <!-- Tune AvoidLiteralsInIfCondition to allow small ints and common doubles -->
+    <rule ref="category/java/errorprone.xml/AvoidLiteralsInIfCondition">
+        <properties>
+            <property name="ignoreMagicNumbers" value="-1,0,1,2,5"/>
+            <property name="ignoreExpressions" value="true"/>
+        </properties>
+    </rule>
+
+    <!-- Security -->
+    <rule ref="category/java/security.xml"/>
+
+</ruleset>

@@ -3,74 +3,90 @@ package com.endpointsecurity.pipeline.service;
 import com.endpointsecurity.pipeline.api.dto.response.EndpointSummaryResponse;
 import com.endpointsecurity.pipeline.api.dto.response.EventTypeBreakdown;
 import com.endpointsecurity.pipeline.api.dto.response.FleetSummaryResponse;
+import com.endpointsecurity.pipeline.config.SummaryCaches;
 import com.endpointsecurity.pipeline.domain.exception.EndpointNotFoundException;
-import com.endpointsecurity.pipeline.persistence.mongo.document.AlertEventDocument;
+import com.endpointsecurity.pipeline.persistence.mongo.projection.AttackChainSummary;
+import com.endpointsecurity.pipeline.persistence.mongo.projection.TopAlertingEndpoint;
 import com.endpointsecurity.pipeline.persistence.mongo.repository.AlertEventRepository;
 import com.endpointsecurity.pipeline.persistence.postgres.repository.SecurityEventRepository;
-import org.springframework.data.domain.PageRequest;
+import java.util.List;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
-import java.util.List;
-
 @Service
+@Profile({"api", "default"})
 public class SummaryService {
 
-    private final SecurityEventRepository pgRepository;
-    private final AlertEventRepository alertRepository;
+    private static final String FLEET_KEY = "fleet";
 
-    public SummaryService(SecurityEventRepository pgRepository, AlertEventRepository alertRepository) {
-        this.pgRepository = pgRepository;
+    private final SecurityEventRepository eventRepository;
+    private final AlertEventRepository alertRepository;
+    private final SummaryCaches caches;
+
+    public SummaryService(
+            SecurityEventRepository eventRepository, AlertEventRepository alertRepository, SummaryCaches caches) {
+        this.eventRepository = eventRepository;
         this.alertRepository = alertRepository;
+        this.caches = caches;
     }
 
     public EndpointSummaryResponse getEndpointSummary(String endpointId) {
-        if (!pgRepository.existsByEndpointId(endpointId)) {
-            throw new EndpointNotFoundException(endpointId);
-        }
-
-        long totalEvents = pgRepository.countByEndpointId(endpointId);
-
-        // Most frequent process
-        List<Object[]> processCounts = pgRepository.findProcessCountsByEndpointId(endpointId);
-        String mostFrequentProcess = processCounts.isEmpty() ? "N/A" : (String) processCounts.get(0)[0];
-
-        // Event type breakdown
-        List<Object[]> typeCounts = pgRepository.findEventTypeCountsByEndpointId(endpointId);
-        List<EventTypeBreakdown> eventTypeCounts = typeCounts.stream()
-                .map(row -> new EventTypeBreakdown((String) row[0], (Long) row[1]))
-                .toList();
-
-        return new EndpointSummaryResponse(endpointId, totalEvents, mostFrequentProcess, eventTypeCounts);
+        return caches.endpointSummary().get(endpointId, this::computeEndpointSummary);
     }
 
     public FleetSummaryResponse getFleetSummary() {
-        long totalEndpoints = pgRepository.countDistinctEndpoints();
-        long totalEvents = pgRepository.count();
-        long totalAlerts = alertRepository.count();
+        return caches.fleetSummary().get(FLEET_KEY, k -> computeFleetSummary());
+    }
 
-        // Top alerting endpoints
-        List<String> endpointIds = pgRepository.findDistinctEndpointIds();
-        List<FleetSummaryResponse.TopAlertingEndpoint> topAlerting = new ArrayList<>();
-
-        for (String endpointId : endpointIds) {
-            long alertCount = alertRepository.countByEndpointId(endpointId);
-            if (alertCount > 0) {
-                List<AlertEventDocument> topAlert = alertRepository
-                        .findByEndpointIdOrderByAlertScoreDesc(endpointId, PageRequest.of(0, 1));
-                int highestScore = topAlert.isEmpty() ? 0 : topAlert.get(0).getAlertScore();
-                topAlerting.add(new FleetSummaryResponse.TopAlertingEndpoint(
-                        endpointId, alertCount, highestScore));
-            }
+    private EndpointSummaryResponse computeEndpointSummary(String endpointId) {
+        long totalEvents = eventRepository.countByEndpointId(endpointId);
+        if (totalEvents == 0) {
+            throw new EndpointNotFoundException(endpointId);
         }
-        topAlerting.sort((a, b) -> Long.compare(b.alertCount(), a.alertCount()));
 
-        // Global event type distribution
-        List<Object[]> globalCounts = pgRepository.findGlobalEventTypeCounts();
-        List<EventTypeBreakdown> distribution = globalCounts.stream()
-                .map(row -> new EventTypeBreakdown((String) row[0], (Long) row[1]))
+        List<Object[]> processCounts = eventRepository.findProcessCountsByEndpointId(endpointId);
+        String mostFrequentProcess =
+                processCounts.isEmpty() ? "N/A" : (String) processCounts.get(0)[0];
+
+        List<Object[]> eventTypeCounts = eventRepository.findEventTypeCountsByEndpointId(endpointId);
+        List<EventTypeBreakdown> breakdown = eventTypeCounts.stream()
+                .filter(row -> ((Number) row[1]).longValue() > 0)
+                .map(row -> new EventTypeBreakdown((String) row[0], ((Number) row[1]).longValue()))
                 .toList();
 
-        return new FleetSummaryResponse(totalEndpoints, totalEvents, totalAlerts, topAlerting, distribution);
+        return new EndpointSummaryResponse(endpointId, totalEvents, mostFrequentProcess, breakdown);
+    }
+
+    private FleetSummaryResponse computeFleetSummary() {
+        long totalEndpoints = eventRepository.countDistinctEndpoints();
+        long totalEvents = eventRepository.count();
+        long totalAlerts = alertRepository.count();
+
+        List<TopAlertingEndpoint> topAlertingRows = alertRepository.findTopAlertingEndpoints();
+        List<FleetSummaryResponse.TopAlertingEndpoint> topAlerting = topAlertingRows.stream()
+                .map(row -> new FleetSummaryResponse.TopAlertingEndpoint(
+                        row.endpointId(), row.alertCount(), row.maxScore()))
+                .toList();
+
+        List<Object[]> globalCounts = eventRepository.findGlobalEventTypeCounts();
+        List<EventTypeBreakdown> distribution = globalCounts.stream()
+                .filter(row -> row[1] != null && ((Number) row[1]).longValue() > 0)
+                .map(row -> new EventTypeBreakdown((String) row[0], ((Number) row[1]).longValue()))
+                .toList();
+
+        List<AttackChainSummary> chainSummaries = alertRepository.findRecentAttackChainSummaries();
+        List<FleetSummaryResponse.RecentAttackChain> recentChains = chainSummaries.stream()
+                .map(s -> new FleetSummaryResponse.RecentAttackChain(
+                        s.attackChainId(),
+                        s.endpointId(),
+                        s.chainName(),
+                        s.alertCount(),
+                        s.maxScore(),
+                        s.firstSeen(),
+                        s.lastSeen()))
+                .toList();
+
+        return new FleetSummaryResponse(
+                totalEndpoints, totalEvents, totalAlerts, topAlerting, distribution, recentChains);
     }
 }

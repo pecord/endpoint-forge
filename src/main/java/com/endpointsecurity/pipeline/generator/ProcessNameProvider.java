@@ -1,16 +1,28 @@
 package com.endpointsecurity.pipeline.generator;
 
+import java.security.SecureRandom;
+import java.util.Locale;
+import java.util.Map;
+import java.util.NavigableMap;
+import java.util.Random;
+import java.util.Set;
+import java.util.TreeMap;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
-import java.util.*;
-
 @Component
+@Profile({"ingest", "default"})
 public class ProcessNameProvider {
 
+    private static final double WEIGHT_RARE = 0.02;
+    private static final double WEIGHT_UNCOMMON = 0.05;
+    private static final double WEIGHT_COMMON = 0.10;
+
     private static final NavigableMap<Double, String> WEIGHTED_PROCESSES = new TreeMap<>();
-    private static final Set<String> RARE_PROCESSES = Set.of(
-            "mimikatz.exe", "psexec.exe", "procdump.exe", "certutil.exe", "bitsadmin.exe"
-    );
+    private static final Set<String> RARE_PROCESSES =
+            Set.of("mimikatz.exe", "psexec.exe", "procdump.exe", "certutil.exe", "bitsadmin.exe");
+
+    private final Random random = new SecureRandom();
 
     static {
         double cumulative = 0.0;
@@ -37,13 +49,11 @@ public class ProcessNameProvider {
         addProcess(cumulative, 0.005, "procdump.exe");
     }
 
-    private static double addProcess(double cumulative, double weight, String name) {
-        cumulative += weight;
-        WEIGHTED_PROCESSES.put(cumulative, name);
-        return cumulative;
+    private static double addProcess(double base, double weight, String name) {
+        double newCumulative = base + weight;
+        WEIGHTED_PROCESSES.put(newCumulative, name);
+        return newCumulative;
     }
-
-    private final Random random = new Random();
 
     public String getRandomProcess() {
         double value = random.nextDouble() * WEIGHTED_PROCESSES.lastKey();
@@ -51,23 +61,36 @@ public class ProcessNameProvider {
     }
 
     public int getRarityScore(String processName) {
-        if (RARE_PROCESSES.contains(processName.toLowerCase())) {
+        if (RARE_PROCESSES.contains(processName.toLowerCase(Locale.ROOT))) {
             return 30;
         }
-        // Find weight of process
-        for (var entry : WEIGHTED_PROCESSES.entrySet()) {
+        double weight = lookupWeight(processName);
+        if (weight < 0) {
+            return 20; // Unknown process is suspicious
+        }
+        return scoreForWeight(weight);
+    }
+
+    private double lookupWeight(String processName) {
+        for (Map.Entry<Double, String> entry : WEIGHTED_PROCESSES.entrySet()) {
             if (entry.getValue().equalsIgnoreCase(processName)) {
-                // Lower weight = rarer = higher score
-                double weight = entry.getKey();
-                // Previous key gives us the start
                 Double prev = WEIGHTED_PROCESSES.lowerKey(entry.getKey());
-                double actualWeight = prev == null ? weight : weight - prev;
-                if (actualWeight < 0.02) return 25;
-                if (actualWeight < 0.05) return 15;
-                if (actualWeight < 0.10) return 8;
-                return 3;
+                return prev == null ? entry.getKey() : entry.getKey() - prev;
             }
         }
-        return 20; // Unknown process is suspicious
+        return -1;
+    }
+
+    private static int scoreForWeight(double weight) {
+        if (weight < WEIGHT_RARE) {
+            return 25;
+        }
+        if (weight < WEIGHT_UNCOMMON) {
+            return 15;
+        }
+        if (weight < WEIGHT_COMMON) {
+            return 8;
+        }
+        return 3;
     }
 }

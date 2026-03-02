@@ -1,0 +1,10 @@
+# Normalize line endings to LF in the repo
+* text=auto eol=lf
+
+# Ensure shell scripts always use LF
+*.sh text eol=lf
+
+# Binary files
+*.jar binary
+*.png binary
+*.jpg binary

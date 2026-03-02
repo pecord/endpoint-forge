@@ -1,11 +1,12 @@
 package com.endpointsecurity.pipeline.pipeline.stage;
 
 import com.endpointsecurity.pipeline.domain.model.SecurityEvent;
+import java.util.Optional;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
-import java.util.Optional;
-
 @Component
+@Profile({"ingest", "default"})
 public class AlertClassificationStage implements PipelineStage {
 
     @Override

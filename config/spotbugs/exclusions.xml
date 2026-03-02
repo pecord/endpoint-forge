@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FindBugsFilter>
+    <!-- EI_EXPOSE_REP / EI_EXPOSE_REP2: False positives across the project.
+         Java records expose fields by design, Spring beans store injected
+         dependencies directly, and builders return mutable state intentionally.
+         These are rank 18 (lowest severity) and all 34 findings are benign. -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    </Match>
+
+    <!-- EventsPersistedEvent extends ApplicationEvent (Serializable) but is only
+         used as an in-process Spring event and is never serialized. -->
+    <Match>
+        <Class name="com.endpointsecurity.pipeline.ingestion.EventsPersistedEvent"/>
+        <Bug pattern="SE_BAD_FIELD,SE_NO_SERIALVERSIONID"/>
+    </Match>
+
+    <!-- Test stubs mock JdbcTemplate — no real SQL is executed. -->
+    <Match>
+        <Class name="com.endpointsecurity.pipeline.persistence.postgres.repository.SecurityEventRepositoryCustomImplTest"/>
+        <Bug pattern="SQL_INJECTION_SPRING_JDBC"/>
+    </Match>
+</FindBugsFilter>

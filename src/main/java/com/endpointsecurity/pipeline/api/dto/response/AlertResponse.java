@@ -15,5 +15,4 @@ public record AlertResponse(
         String mitreTechniqueId,
         String mitreTactic,
         String attackChainId,
-        Map<String, Integer> scoreBreakdown
-) {}
+        Map<String, Integer> scoreBreakdown) {}

@@ -3,7 +3,7 @@
 build/
 !gradle/wrapper/gradle-wrapper.jar
 
-# IDE
+# IDE / local tooling
 .idea/
 *.iml
 .vscode/
@@ -12,6 +12,8 @@ build/
 .project
 *.swp
 *.swo
+.claude/
+.devcontainer/
 
 # OS
 .DS_Store
@@ -20,6 +22,9 @@ Thumbs.db
 # Application
 data/
 *.log
+
+# Profiling output
+profiling/output/
 
 # Environment
 .env

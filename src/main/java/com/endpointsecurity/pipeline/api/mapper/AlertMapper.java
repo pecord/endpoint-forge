@@ -20,7 +20,6 @@ public class AlertMapper {
                 doc.getMitreTechniqueId(),
                 doc.getMitreTactic(),
                 doc.getAttackChainId(),
-                doc.getScoreBreakdown()
-        );
+                doc.getScoreBreakdown());
     }
 }

@@ -2,12 +2,14 @@ package com.endpointsecurity.pipeline.config;
 
 import com.endpointsecurity.pipeline.pipeline.EventPipeline;
 import com.endpointsecurity.pipeline.pipeline.stage.*;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-
-import java.util.List;
+import org.springframework.context.annotation.Profile;
 
 @Configuration
+@Profile({"ingest", "default"})
 public class PipelineConfig {
 
     @Bean
@@ -15,7 +17,8 @@ public class PipelineConfig {
             TimestampNormalizationStage timestampStage,
             DenylistFilterStage denylistStage,
             AlertClassificationStage alertStage,
-            AnomalyDetectionStage anomalyStage) {
-        return new EventPipeline(List.of(timestampStage, denylistStage, alertStage, anomalyStage));
+            AnomalyDetectionStage anomalyStage,
+            MeterRegistry meterRegistry) {
+        return new EventPipeline(List.of(timestampStage, denylistStage, alertStage, anomalyStage), meterRegistry);
     }
 }

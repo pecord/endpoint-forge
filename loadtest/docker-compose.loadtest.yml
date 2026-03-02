@@ -1,0 +1,31 @@
+services:
+  # Override app service with stress-test generator settings
+  app:
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker,api,ingest
+      - APP_GENERATOR_ENDPOINT_COUNT=${LT_ENDPOINT_COUNT:-5}
+      - APP_GENERATOR_EVENTS_PER_BATCH=${LT_EVENTS_PER_BATCH:-10}
+      - APP_GENERATOR_BATCH_INTERVAL_MS=${LT_BATCH_INTERVAL_MS:-2000}
+      - APP_GENERATOR_ALERT_PERCENTAGE=${LT_ALERT_PERCENTAGE:-3}
+      - APP_SECURITY_RATE_LIMIT_REQUESTS_PER_MINUTE=${LT_RATE_LIMIT:-600}
+
+  k6:
+    image: grafana/k6:0.54.0
+    profiles: ["loadtest"]
+    volumes:
+      - ./loadtest/k6:/scripts:ro
+    environment:
+      - BASE_URL=http://app:8080
+      - ADMIN_USER=admin
+      - ADMIN_PASS=admin123
+      - ANALYST_USER=analyst
+      - ANALYST_PASS=analyst123
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - backend
+
+networks:
+  backend:
+    driver: bridge

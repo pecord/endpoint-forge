@@ -1,12 +1,13 @@
 package com.endpointsecurity.pipeline.pipeline.stage;
 
 import com.endpointsecurity.pipeline.domain.model.SecurityEvent;
-import org.springframework.stereotype.Component;
-
 import java.time.Instant;
 import java.util.Optional;
+import org.springframework.context.annotation.Profile;
+import org.springframework.stereotype.Component;
 
 @Component
+@Profile({"ingest", "default"})
 public class TimestampNormalizationStage implements PipelineStage {
 
     @Override

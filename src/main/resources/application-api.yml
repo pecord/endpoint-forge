@@ -1,0 +1,3 @@
+# API profile — explicitly sets port 8080 (overrides ingest profile's 8081 in combined mode)
+server:
+  port: 8080

@@ -68,18 +68,7 @@ Develop a RESTful API service to allow external systems to query and analyze the
 
 1. **API Framework:** Use a standard web framework to create the API.
 
-2. **Endpoint 1: Event Summary** — `GET /api/v1/summary/<endpoint_id>`
-   - Accepts an `endpoint_id`.
-   - Queries the Relational Store (Part 2) and returns a summary object for that endpoint, including:
-     - Total number of collected events.
-     - Most frequent `process_name`.
-     - A breakdown of event counts by `event_type`.
-
-3. **Endpoint 2: Alert Retrieval** — `GET /api/v1/alerts`
-   - Accepts optional query parameters: `endpoint_id`, `min_score`.
-   - Queries the NoSQL Store (Part 2).
-   - Returns a list of all alerts, filtered by the provided parameters. If no parameters are provided, return the 10 most recent alerts.
-
+s
 4. **Error Handling:** Implement robust error handling (e.g., `404` for missing endpoint, `400` for bad input).
 
 ---

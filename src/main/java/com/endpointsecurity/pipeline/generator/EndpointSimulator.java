@@ -1,36 +1,61 @@
 package com.endpointsecurity.pipeline.generator;
 
 import com.endpointsecurity.pipeline.domain.model.*;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Random;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class EndpointSimulator {
 
     private static final Logger log = LoggerFactory.getLogger(EndpointSimulator.class);
 
+    private static final int CHAIN_SIZE = 4; // alerts per attack chain
+
     private final String endpointId;
     private final ProcessNameProvider processNameProvider;
     private final AlertScoreCalculator alertScoreCalculator;
     private final AttackChainGenerator attackChainGenerator;
-    private final Random random = new Random();
+    private final int alertPercentage;
+    private final Random random = new SecureRandom();
 
     private int eventCount = 0;
     private AttackChain activeChain = null;
     private int eventsUntilNextChain;
 
-    public EndpointSimulator(String endpointId,
-                             ProcessNameProvider processNameProvider,
-                             AlertScoreCalculator alertScoreCalculator,
-                             AttackChainGenerator attackChainGenerator) {
+    public EndpointSimulator(
+            String endpointId,
+            ProcessNameProvider processNameProvider,
+            AlertScoreCalculator alertScoreCalculator,
+            AttackChainGenerator attackChainGenerator) {
+        this(endpointId, processNameProvider, alertScoreCalculator, attackChainGenerator, 3);
+    }
+
+    public EndpointSimulator(
+            String endpointId,
+            ProcessNameProvider processNameProvider,
+            AlertScoreCalculator alertScoreCalculator,
+            AttackChainGenerator attackChainGenerator,
+            int alertPercentage) {
         this.endpointId = endpointId;
         this.processNameProvider = processNameProvider;
         this.alertScoreCalculator = alertScoreCalculator;
         this.attackChainGenerator = attackChainGenerator;
-        this.eventsUntilNextChain = 50 + random.nextInt(50); // 50-100 events before first chain
+        this.alertPercentage = Math.clamp(alertPercentage, 1, 50);
+        this.eventsUntilNextChain = calculateChainInterval();
+    }
+
+    /**
+     * Calculates the number of normal events between attack chains to achieve
+     * the target alert percentage. Each chain produces CHAIN_SIZE alerts, so
+     * the interval is CHAIN_SIZE / (alertPercentage / 100), with ±20% jitter.
+     */
+    private int calculateChainInterval() {
+        int targetInterval = (int) (CHAIN_SIZE * 100.0 / alertPercentage);
+        int jitter = Math.max(1, targetInterval / 5);
+        return targetInterval - jitter + random.nextInt(2 * jitter + 1);
     }
 
     public SecurityEvent generateEvent() {
@@ -49,7 +74,7 @@ public class EndpointSimulator {
             if (activeChain.isComplete()) {
                 log.debug("Endpoint {} completed attack chain: {}", endpointId, activeChain.name());
                 activeChain = null;
-                eventsUntilNextChain = eventCount + 50 + random.nextInt(50);
+                eventsUntilNextChain = eventCount + calculateChainInterval();
             }
             return event;
         }
@@ -76,7 +101,8 @@ public class EndpointSimulator {
 
     private SecurityEvent generateAttackEvent() {
         MitreAttackTechnique technique = activeChain.currentStage();
-        String processName = technique.getAssociatedProcesses()
+        String processName = technique
+                .getAssociatedProcesses()
                 .get(random.nextInt(technique.getAssociatedProcesses().size()));
         EventType eventType = mapTechniqueToEventType(technique);
         String userId = "user-" + String.format("%03d", random.nextInt(10) + 1);
@@ -117,5 +143,7 @@ public class EndpointSimulator {
         };
     }
 
-    public String getEndpointId() { return endpointId; }
+    public String getEndpointId() {
+        return endpointId;
+    }
 }

@@ -1,57 +1,68 @@
 package com.endpointsecurity.pipeline.api.controller;
 
-import com.endpointsecurity.pipeline.api.advice.GlobalExceptionHandler;
-import com.endpointsecurity.pipeline.api.dto.response.AlertListResponse;
-import com.endpointsecurity.pipeline.api.dto.response.AlertResponse;
-import com.endpointsecurity.pipeline.security.JwtTokenProvider;
-import com.endpointsecurity.pipeline.service.AlertService;
-import com.endpointsecurity.pipeline.service.AuditLogService;
-import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.bean.MockBean;
-import org.springframework.context.annotation.Import;
-import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.test.web.servlet.MockMvc;
-
-import java.time.Instant;
-import java.util.List;
-import java.util.Map;
-
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.endpointsecurity.pipeline.api.advice.GlobalExceptionHandler;
+import com.endpointsecurity.pipeline.api.dto.response.AlertListResponse;
+import com.endpointsecurity.pipeline.api.dto.response.AlertResponse;
+import com.endpointsecurity.pipeline.config.TestMetricsConfig;
+import com.endpointsecurity.pipeline.security.JwtTokenProvider;
+import com.endpointsecurity.pipeline.security.SecurityConfig;
+import com.endpointsecurity.pipeline.service.AlertService;
+import com.endpointsecurity.pipeline.service.AuditLogService;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
 @WebMvcTest(AlertController.class)
-@Import(GlobalExceptionHandler.class)
+@Import({GlobalExceptionHandler.class, SecurityConfig.class, TestMetricsConfig.class})
 class AlertControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
 
-    @MockBean
+    @MockitoBean
     private AlertService alertService;
 
-    @MockBean
+    @MockitoBean
+    @SuppressWarnings("UnusedVariable") // Required by Spring Security test context
     private JwtTokenProvider tokenProvider;
 
-    @MockBean
+    @MockitoBean
+    @SuppressWarnings("UnusedVariable") // Required by Spring Security test context
     private AuditLogService auditLogService;
 
     @Test
     @WithMockUser(roles = "ADMIN")
     void shouldReturnAlerts() throws Exception {
         AlertResponse alert = new AlertResponse(
-                "event-123", Instant.now(), "endpoint-001",
-                "process_start", "user-001", "powershell.exe",
-                85, "T1059.001 - Suspicious PowerShell execution",
-                "T1059.001", "Execution", "chain-001",
+                "event-123",
+                Instant.now(),
+                "endpoint-001",
+                "process_start",
+                "user-001",
+                "powershell.exe",
+                85,
+                "T1059.001 - Suspicious PowerShell execution",
+                "T1059.001",
+                "Execution",
+                "chain-001",
                 Map.of("processRarity", 25, "tacticSeverity", 20));
 
-        when(alertService.getAlerts(any(), any()))
-                .thenReturn(new AlertListResponse(List.of(alert), 1));
+        when(alertService.getAlerts(any(), any(), anyInt(), anyInt()))
+                .thenReturn(new AlertListResponse(List.of(alert), 1, 20, 0));
 
         mockMvc.perform(get("/api/v1/alerts"))
                 .andExpect(status().isOk())
@@ -64,8 +75,8 @@ class AlertControllerTest {
     @Test
     @WithMockUser(roles = "ADMIN")
     void shouldFilterByMinScore() throws Exception {
-        when(alertService.getAlerts(any(), eq(70)))
-                .thenReturn(new AlertListResponse(List.of(), 0));
+        when(alertService.getAlerts(any(), eq(70), anyInt(), anyInt()))
+                .thenReturn(new AlertListResponse(List.of(), 0, 20, 0));
 
         mockMvc.perform(get("/api/v1/alerts").param("min_score", "70"))
                 .andExpect(status().isOk())
@@ -81,15 +92,35 @@ class AlertControllerTest {
     }
 
     @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldPassLimitParameter() throws Exception {
+        when(alertService.getAlerts(any(), any(), eq(5), anyInt()))
+                .thenReturn(new AlertListResponse(List.of(), 0, 5, 0));
+
+        mockMvc.perform(get("/api/v1/alerts").param("limit", "5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.limit").value(5));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldClampLimitToMaximum() throws Exception {
+        when(alertService.getAlerts(any(), any(), eq(100), anyInt()))
+                .thenReturn(new AlertListResponse(List.of(), 0, 100, 0));
+
+        mockMvc.perform(get("/api/v1/alerts").param("limit", "500"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.limit").value(100));
+    }
+
+    @Test
     @WithMockUser(roles = "ANALYST")
     void shouldDenyAnalystAccessToAlerts() throws Exception {
-        mockMvc.perform(get("/api/v1/alerts"))
-                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/alerts")).andExpect(status().isForbidden());
     }
 
     @Test
     void shouldRequireAuthentication() throws Exception {
-        mockMvc.perform(get("/api/v1/alerts"))
-                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/alerts")).andExpect(status().isUnauthorized());
     }
 }

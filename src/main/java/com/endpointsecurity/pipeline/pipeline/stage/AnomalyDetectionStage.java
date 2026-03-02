@@ -2,11 +2,12 @@ package com.endpointsecurity.pipeline.pipeline.stage;
 
 import com.endpointsecurity.pipeline.domain.model.SecurityEvent;
 import com.endpointsecurity.pipeline.pipeline.anomaly.AnomalyDetector;
+import java.util.Optional;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
-import java.util.Optional;
-
 @Component
+@Profile({"ingest", "default"})
 public class AnomalyDetectionStage implements PipelineStage {
 
     private final AnomalyDetector anomalyDetector;

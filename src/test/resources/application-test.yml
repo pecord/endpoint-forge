@@ -8,17 +8,17 @@ spring:
   jpa:
     hibernate:
       ddl-auto: create-drop
-    database-platform: org.hibernate.dialect.H2Dialect
 
-  data:
-    mongodb:
-      uri: mongodb://localhost:27017/test_endpoint_security
+  mongodb:
+    uri: mongodb://localhost:27017/test_endpoint_security
 
   autoconfigure:
     exclude:
-      - org.springframework.boot.autoconfigure.mongo.MongoAutoConfiguration
-      - org.springframework.boot.autoconfigure.data.mongo.MongoDataAutoConfiguration
-      - org.springframework.boot.autoconfigure.data.mongo.MongoRepositoriesAutoConfiguration
+      - org.springframework.boot.mongodb.autoconfigure.MongoAutoConfiguration
+      - org.springframework.boot.data.mongodb.autoconfigure.DataMongoAutoConfiguration
+      - org.springframework.boot.data.mongodb.autoconfigure.DataMongoRepositoriesAutoConfiguration
+      - org.springframework.boot.data.redis.autoconfigure.RedisAutoConfiguration
+      - org.springframework.boot.data.redis.autoconfigure.RedisRepositoriesAutoConfiguration
 
 app:
   generator:
@@ -27,11 +27,31 @@ app:
     batch-interval-ms: 999999999
     alert-percentage: 5
   pipeline:
+    output-format: jsonl
     denylist:
       - system_idle_process
       - svchost.exe
     output-file: data/test-events.jsonl
+  ingestion:
+    partition-count: 2
+    queue-capacity: 100
+    flush-interval-ms: 999999999
+    max-batch-size: 50
+  redis:
+    stream:
+      enabled: false
+      alerts:
+        key: security-events:alerts
+        consumer-group: alerts-writers
+      non-alerts:
+        key: security-events:non-alerts
+        consumer-group: events-writers
   security:
     jwt:
       secret: test-jwt-secret-key-for-hmac-sha256-algorithm-minimum-256-bits-long
       expiration-ms: 3600000
+    users:
+      admin:
+        password: admin123
+      analyst:
+        password: analyst123
